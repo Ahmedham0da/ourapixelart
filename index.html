@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OURA - صمم فكرتك</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    <style>
+        :root { --primary-color: #8BC34A; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f4f4f9; display: flex; flex-direction: column; align-items: center; padding: 10px; margin: 0; user-select: none; }
+        .header { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 600px; }
+        .logo-box { width: 520px; height: auto; margin: 10px 0 20px 0; display: flex; justify-content: center; }
+        .logo-box img { width: 100%; height: auto; object-fit: contain; }
+        .controls { background: white; padding: 20px; border-radius: 15px; margin-bottom: 20px; width: 95%; max-width: 550px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-bottom: 12px; }
+        button { padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; color: white; flex: 1; min-width: 90px; transition: 0.2s; font-size: 14px; }
+        .btn-wa { background: #25D366; font-size: 15px; } 
+        .btn-clear { background: #d33; }
+        .btn-eraser { background: #607d8b; border: 2px solid transparent; }
+        .btn-eraser.active { border-color: black; transform: scale(1.05); }
+        .palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(28px, 1fr)); gap: 6px; width: 100%; padding: 8px; background: #f0f2f5; border-radius: 10px; box-sizing: border-box; direction: ltr; }
+        .color-opt { aspect-ratio: 1; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.1); cursor: pointer; }
+        .color-opt.active { border: 2px solid #000; transform: scale(1.1); }
+        .page-container { background: white; padding: 15px; border: 8px solid var(--primary-color); border-radius: 10px; width: fit-content; max-width: 98vw; overflow: auto; box-shadow: 0 10px 25px rgba(0,0,0,0.05); direction: ltr; }
+        .grid { display: grid; grid-template-columns: repeat(26, 13px); grid-template-rows: repeat(26, 13px); gap: 1.5px; }
+        @media (min-width: 768px) { .grid { grid-template-columns: repeat(26, 20px); grid-template-rows: repeat(26, 20px); gap: 2px; } }
+        .cell { width: 100%; height: 100%; border: 0.1px solid #eee; border-radius: 50%; background-color: white; }
+        .system-section { background: #e3f2fd; padding: 15px; border-radius: 10px; width: 100%; box-sizing: border-box; margin-bottom: 12px; text-align: center; }
+        .section-title { font-size: 15px; font-weight: bold; color: #1565c0; margin-bottom: 10px; display: block; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="logo-box">
+            <img src="logo.jpg" alt="OURA Logo" onerror="this.style.display='none';">
+        </div>
+
+        <div class="controls">
+            <div class="system-section">
+                <span class="section-title">إرسال التصميم للتنفيذ 🚀</span>
+                <div class="row">
+                    <button class="btn-wa" onclick="generateAndSendOrder()" id="sendBtn">💬 إرسال التصميم لـ OURA (واتساب)</button>
+                </div>
+            </div>
+
+            <div class="row">
+                <input type="file" id="imageInput" accept="image/*" style="width: 100%; cursor: pointer;" title="حول صورتك لباترون">
+            </div>
+            <div class="row">
+                <button class="btn-clear" onclick="clearGrid()">🗑️ مسح التصميم</button>
+            </div>
+            <div class="row" style="flex-direction: column;">
+                <button id="eraserBtn" class="btn-eraser" onclick="toggleEraser()" style="margin-bottom: 10px; width: 100%;">🧹 الممسحة</button>
+                <div id="palette" class="palette"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="page-container">
+        <div id="artGrid" class="grid"></div>
+    </div>
+    <canvas id="processCanvas" style="display:none;"></canvas>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyDB56-gxmAMheCSBCSYHIRu_i0YIMIITWY",
+            authDomain: "oura-pixel-art-tool.firebaseapp.com",
+            databaseURL: "https://oura-pixel-art-tool-default-rtdb.firebaseio.com", 
+            projectId: "oura-pixel-art-tool",
+            storageBucket: "oura-pixel-art-tool.firebasestorage.app",
+            messagingSenderId: "984237559508",
+            appId: "1:984237559508:web:ef1074fe05f9222bc2f541",
+            measurementId: "G-YTT93HH8MX"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        const BEAD_PALETTE = [
+            { id: "A", hex: "#000000" }, { id: "W", hex: "#FFFFFF" }, { id: "C", hex: "#E91E1E" }, { id: "D", hex: "#FF8800" },
+            { id: "E", hex: "#FFEB3B" }, { id: "N", hex: "#FFF59D" }, { id: "F", hex: "#4CAF50" }, { id: "P", hex: "#A5D6A7" },
+            { id: "G", hex: "#2196F3" }, { id: "Q", hex: "#90CAF9" }, { id: "H", hex: "#9C27B0" }, { id: "R", hex: "#CE93D8" },
+            { id: "I", hex: "#E91E63" }, { id: "S", hex: "#F48FB1" }, { id: "J", hex: "#795548" }, { id: "M", hex: "#FFCCBC" },
+            { id: "K", hex: "#9E9E9E" }, { id: "L", hex: "#00BCD4" }
+        ];
+
+        const GRID_SIZE = 26;
+        let isMouseDown = false; let currentDrawColor = "#000000"; let isEraserActive = false;
+        const grid = document.getElementById('artGrid'); const palette = document.getElementById('palette');
+
+        BEAD_PALETTE.forEach(bead => {
+            const div = document.createElement('div'); div.className = 'color-opt'; div.style.backgroundColor = bead.hex;
+            div.onclick = () => { isEraserActive = false; currentDrawColor = bead.hex; document.getElementById('eraserBtn').classList.remove('active'); document.querySelectorAll('.color-opt').forEach(el => el.classList.remove('active')); div.classList.add('active'); };
+            palette.appendChild(div);
+        });
+
+        for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) {
+            const cell = document.createElement('div'); cell.className = 'cell';
+            cell.onmousedown = () => { isMouseDown = true; cell.style.backgroundColor = isEraserActive ? "white" : currentDrawColor; };
+            cell.onmouseover = () => { if(isMouseDown) cell.style.backgroundColor = isEraserActive ? "white" : currentDrawColor; };
+            cell.addEventListener('touchstart', (e) => { e.preventDefault(); cell.style.backgroundColor = isEraserActive ? "white" : currentDrawColor; }, {passive: false});
+            grid.appendChild(cell);
+        }
+        window.onmouseup = () => isMouseDown = false;
+
+        function toggleEraser() { isEraserActive = true; document.getElementById('eraserBtn').classList.add('active'); document.querySelectorAll('.color-opt').forEach(el => el.classList.remove('active')); }
+
+        function hexToRgb(hex) { let bigint = parseInt(hex.substring(1), 16); return { r: (bigint >> 16) & 255, g: (bigint >> 8) & 255, b: bigint & 255 }; }
+        function getClosestColor(r, g, b) {
+            let minDistance = Infinity; let closestHex = BEAD_PALETTE[0].hex;
+            for (let bead of BEAD_PALETTE) { let c = hexToRgb(bead.hex); let dist = Math.sqrt(Math.pow(r - c.r, 2) + Math.pow(g - c.g, 2) + Math.pow(b - c.b, 2)); if (dist < minDistance) { minDistance = dist; closestHex = bead.hex; } } return closestHex;
+        }
+
+        document.getElementById('imageInput').onchange = function(e) {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image(); img.onload = () => {
+                    document.querySelectorAll('.cell').forEach(c => c.style.backgroundColor = "white");
+                    const canvas = document.getElementById('processCanvas'); const ctx = canvas.getContext('2d'); canvas.width = GRID_SIZE; canvas.height = GRID_SIZE;
+                    ctx.imageSmoothingEnabled = false; ctx.fillStyle = "white"; ctx.fillRect(0, 0, GRID_SIZE, GRID_SIZE);
+                    const scale = Math.min(GRID_SIZE / img.width, GRID_SIZE / img.height); const newW = Math.max(1, Math.round(img.width * scale)); const newH = Math.max(1, Math.round(img.height * scale));
+                    ctx.drawImage(img, Math.floor((GRID_SIZE - newW) / 2), Math.floor((GRID_SIZE - newH) / 2), newW, newH);
+                    const data = ctx.getImageData(0, 0, GRID_SIZE, GRID_SIZE).data; const cells = document.querySelectorAll('.cell');
+                    for (let i = 0; i < cells.length; i++) { const r = data[i*4], g = data[i*4+1], b = data[i*4+2], a = data[i*4+3]; if (a > 100 && !(r > 220 && g > 220 && b > 220)) { cells[i].style.backgroundColor = getClosestColor(r, g, b); } }
+                }; img.src = event.target.result;
+            }; reader.readAsDataURL(e.target.files[0]);
+        };
+
+        function getBeadIdFromRgb(rgbString) {
+            if (!rgbString || rgbString === "white" || rgbString === "rgb(255, 255, 255)") return "W";
+            const rgb = rgbString.match(/\d+/g); const hex = "#" + ((1 << 24) + (parseInt(rgb[0]) << 16) + (parseInt(rgb[1]) << 8) + parseInt(rgb[2])).toString(16).slice(1).toUpperCase();
+            const bead = BEAD_PALETTE.find(b => b.hex.toUpperCase() === hex); return bead ? bead.id : "W";
+        }
+
+        function generateAndSendOrder() {
+            const phone = "201000748698"; // <-- حط رقم واتساب OURA هنا
+            const btn = document.getElementById('sendBtn');
+            let idsArray = ""; let isEmpty = true;
+            document.querySelectorAll('.cell').forEach(cell => { const id = getBeadIdFromRgb(cell.style.backgroundColor); idsArray += id; if(id !== "W") isEmpty = false; });
+            if (isEmpty) { alert("التصميم فاضي! ارسم تصميمك الأول عشان تبعته."); return; }
+
+            btn.innerText = "جاري التجهيز ☁️..."; btn.disabled = true;
+            const orderCode = Math.floor(100000 + Math.random() * 900000).toString();
+
+            database.ref('oura_orders/' + orderCode).set({ gridData: idsArray, timestamp: Date.now() }).then(() => {
+                const waText = `✨ أهلاً OURA ✨\n\nأنا صممت باترون وعايز أنفذه، كود الأوردر بتاعي هو:\n*${orderCode}*`;
+                window.open(`https://wa.me/${phone}?text=${encodeURIComponent(waText)}`, '_blank');
+                btn.innerText = "💬 إرسال التصميم لـ OURA (واتساب)"; btn.disabled = false;
+            }).catch((error) => { alert("حدث خطأ. حاول مرة أخرى."); btn.innerText = "💬 إرسال التصميم لـ OURA (واتساب)"; btn.disabled = false; });
+        }
+        function clearGrid() { if(confirm("متأكد إنك عايز تمسح التصميم؟")) { document.querySelectorAll('.cell').forEach(c => c.style.backgroundColor = "white"); } }
+    </script>
+</body>
+</html>

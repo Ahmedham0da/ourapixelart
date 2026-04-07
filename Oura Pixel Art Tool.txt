@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OURA - Pixel Art Tool</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root { --primary-color: #8BC34A; }
+        
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background: #f4f4f9; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            padding: 10px; 
+            margin: 0; 
+            user-select: none;
+        }
+        
+        /* --- تنسيق اللوجو الكبير --- */
+        .header { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 600px; }
+        
+        .logo-box { 
+            width: 280px; /* مقاس كبير وواضح للوجو */
+            height: auto; 
+            margin: 15px 0; 
+            display: flex;
+            justify-content: center;
+        }
+        
+        .logo-box img { 
+            width: 100%; 
+            height: auto; 
+            object-fit: contain; 
+        }
+
+        /* --- لوحة التحكم --- */
+        .controls { 
+            background: white; 
+            padding: 15px; 
+            border-radius: 15px; 
+            margin-bottom: 20px; 
+            width: 95%; 
+            max-width: 500px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1); 
+        }
+        
+        .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-bottom: 12px; }
+        
+        button { 
+            padding: 12px; 
+            border: none; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            font-weight: bold; 
+            color: white; 
+            flex: 1; 
+            min-width: 90px; 
+            transition: 0.2s;
+        }
+        
+        .btn-wa { background: #25D366; } /* WhatsApp Green */
+        .btn-print { background: #555; }
+        .btn-clear { background: #d33; }
+        .btn-eraser { background: #607d8b; border: 2px solid transparent; }
+        .btn-eraser.active { border-color: black; transform: scale(1.05); }
+
+        /* --- الألوان (الباليت) --- */
+        .palette { 
+            display: grid; 
+            grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); 
+            gap: 8px; 
+            width: 100%; 
+            padding: 10px;
+            background: #f9f9f9;
+            border-radius: 10px;
+        }
+        
+        .color-opt { 
+            aspect-ratio: 1; 
+            border-radius: 50%; 
+            border: 2px solid white; 
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            cursor: pointer; 
+        }
+        
+        .color-opt.active { border: 2px solid #000; transform: scale(1.1); }
+
+        /* --- شبكة الرسم (Responsive) --- */
+        .page-container { 
+            background: white; 
+            padding: 15px; 
+            border: 8px solid var(--primary-color); 
+            border-radius: 10px;
+            width: fit-content; 
+            max-width: 98vw; 
+            overflow: auto; 
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        
+        .grid { 
+            display: grid; 
+            grid-template-columns: repeat(26, 13px); 
+            grid-template-rows: repeat(26, 13px); 
+            gap: 1.5px; 
+        }
+
+        /* مقاس أكبر للشاشات الكبيرة (اللاب توب) */
+        @media (min-width: 768px) { 
+            .grid { 
+                grid-template-columns: repeat(26, 20px); 
+                grid-template-rows: repeat(26, 20px); 
+                gap: 2px;
+            } 
+        }
+
+        .cell { 
+            width: 100%; 
+            height: 100%; 
+            border: 0.1px solid #eee; 
+            border-radius: 50%; 
+            background-color: white; 
+        }
+        
+        /* --- قائمة الألوان المستخدمة --- */
+        .legend { 
+            background: white; 
+            padding: 15px; 
+            border-radius: 12px; 
+            margin-top: 15px; 
+            width: 95%; 
+            max-width: 500px;
+            text-align: center;
+        }
+        
+        .legend-grid { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 10px; }
+        
+        .legend-item { 
+            display: flex; 
+            align-items: center; 
+            gap: 6px; 
+            background: #f0f0f0; 
+            padding: 5px 10px; 
+            border-radius: 20px; 
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        @media print {
+            .controls, #imageInput { display: none !important; }
+            body { background: white; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header" id="mainArea">
+        <div class="logo-box">
+            <img src="logo.jpg" alt="OURA Logo" onerror="this.style.display='none';">
+        </div>
+
+        <div class="controls">
+            <div class="row">
+                <input type="file" id="imageInput" accept="image/*" style="width: 100%; cursor: pointer;">
+            </div>
+            <div class="row">
+                <button class="btn-wa" onclick="sendWA()">واتساب</button>
+                <button class="btn-print" onclick="window.print()">طباعة</button>
+                <button class="btn-clear" onclick="clearGrid()">مسح</button>
+            </div>
+            <div class="row" style="flex-direction: column;">
+                <button id="eraserBtn" class="btn-eraser" onclick="toggleEraser()" style="margin-bottom: 10px; width: 100%;">🧹 الممسحة</button>
+                <div id="palette" class="palette"></div>
+            </div>
+        </div>
+
+        <div class="page-container">
+            <div id="artGrid" class="grid"></div>
+        </div>
+
+        <div class="legend">
+            <span style="font-size: 14px; color: #666;">الألوان والعدد المطلوب:</span>
+            <div id="legendItems" class="legend-grid"></div>
+        </div>
+    </div>
+
+    <canvas id="processCanvas" style="display:none;"></canvas>
+
+    <script>
+        const BEAD_PALETTE = [
+            { name: "Black", hex: "#000000" }, { name: "White", hex: "#FFFFFF" },
+            { name: "Red", hex: "#E91E1E" }, { name: "Orange", hex: "#FF8800" },
+            { name: "Yellow", hex: "#FFEB3B" }, { name: "Green", hex: "#4CAF50" },
+            { name: "Blue", hex: "#2196F3" }, { name: "Purple", hex: "#9C27B0" },
+            { name: "Pink", hex: "#E91E63" }, { name: "Brown", hex: "#795548" },
+            { name: "Gray", hex: "#9E9E9E" }, { name: "Cyan", hex: "#00BCD4" }
+        ];
+
+        const GRID_SIZE = 26;
+        let isMouseDown = false;
+        let currentDrawColor = "#000000";
+        let isEraserActive = false;
+
+        // 1. بناء الواجهة
+        const grid = document.getElementById('artGrid');
+        const palette = document.getElementById('palette');
+
+        BEAD_PALETTE.forEach(bead => {
+            const div = document.createElement('div');
+            div.className = 'color-opt';
+            div.style.backgroundColor = bead.hex;
+            div.onclick = () => {
+                isEraserActive = false;
+                currentDrawColor = bead.hex;
+                document.getElementById('eraserBtn').classList.remove('active');
+                document.querySelectorAll('.color-opt').forEach(el => el.classList.remove('active'));
+                div.classList.add('active');
+            };
+            palette.appendChild(div);
+        });
+
+        for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.onmousedown = (e) => { isMouseDown = true; paint(cell); };
+            cell.onmouseover = () => { if(isMouseDown) paint(cell); };
+            // دعم الموبايل
+            cell.addEventListener('touchstart', (e) => { e.preventDefault(); paint(cell); }, {passive: false});
+            grid.appendChild(cell);
+        }
+        window.onmouseup = () => isMouseDown = false;
+
+        function paint(cell) {
+            cell.style.backgroundColor = isEraserActive ? "white" : currentDrawColor;
+            updateLegend();
+        }
+
+        function toggleEraser() {
+            isEraserActive = true;
+            document.getElementById('eraserBtn').classList.add('active');
+            document.querySelectorAll('.color-opt').forEach(el => el.classList.remove('active'));
+        }
+
+        function updateLegend() {
+            const counts = {};
+            document.querySelectorAll('.cell').forEach(c => {
+                const col = c.style.backgroundColor;
+                if(col && col !== "white" && col !== "rgb(255, 255, 255)") {
+                    counts[col] = (counts[col] || 0) + 1;
+                }
+            });
+            const container = document.getElementById('legendItems');
+            container.innerHTML = '';
+            Object.keys(counts).forEach(rgb => {
+                container.innerHTML += `
+                    <div class="legend-item">
+                        <div style="width:14px;height:14px;border-radius:50%;background:${rgb};border:1px solid #ccc"></div>
+                        <span>${counts[rgb]}</span>
+                    </div>`;
+            });
+        }
+
+        // 2. معالجة الصور (Image to Pixels)
+        document.getElementById('imageInput').onchange = function(e) {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.getElementById('processCanvas');
+                    const ctx = canvas.getContext('2d');
+                    canvas.width = GRID_SIZE;
+                    canvas.height = GRID_SIZE;
+                    ctx.drawImage(img, 0, 0, GRID_SIZE, GRID_SIZE);
+                    const data = ctx.getImageData(0, 0, GRID_SIZE, GRID_SIZE).data;
+                    const cells = document.querySelectorAll('.cell');
+
+                    for (let i = 0; i < cells.length; i++) {
+                        const r = data[i*4], g = data[i*4+1], b = data[i*4+2], a = data[i*4+3];
+                        // لو البكسل مش شفاف ومش قريب من الأبيض
+                        if (a > 50 && !(r > 240 && g > 240 && b > 240)) {
+                            cells[i].style.backgroundColor = `rgb(${r},${g},${b})`;
+                        } else {
+                            cells[i].style.backgroundColor = "white";
+                        }
+                    }
+                    updateLegend();
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(e.target.files[0]);
+        };
+
+        // 3. إرسال واتساب
+        function sendWA() {
+            const phone = "201000748698"; // <--- غير الرقم ده لرقمك يا بشمهندس
+            alert("⚠️ خذ لقطة شاشة (Screenshot) للتصميم الآن، ثم أرسلها في المحادثة التي ستفتح.");
+            window.open(`https://wa.me/${phone}?text=مرحباً OURA، هذا هو تصميمي الجديد!`, '_blank');
+        }
+
+        function clearGrid() {
+            if(confirm("هل تريد مسح التصميم بالكامل؟")) {
+                document.querySelectorAll('.cell').forEach(c => c.style.backgroundColor = "white");
+                updateLegend();
+            }
+        }
+    </script>
+</body>
+</html>
